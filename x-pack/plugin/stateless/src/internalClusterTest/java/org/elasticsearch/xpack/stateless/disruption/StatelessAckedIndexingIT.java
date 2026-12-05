@@ -63,7 +63,9 @@ public class StatelessAckedIndexingIT extends AbstractStatelessDisruptionTestCas
             final ServiceDisruptionScheme disruptionScheme = addRandomDisruptionScheme();
             logger.info("--> starting disruption [{}], [{}] iterations left", disruptionScheme, iteration);
             disruptionScheme.startDisrupting();
-            indexers.indexDocs(between(1, 5));
+            // Keep writing for long enough that the cluster sometimes notices the disruption (removing nodes, failing shards over)
+            // while writes are in flight, since the follower and leader checks time out after 5s.
+            indexers.indexFor(TimeValue.timeValueSeconds(between(1, 15)));
             healDisruption(disruptionScheme);
 
             if (disruptionScheme instanceof NetworkDisruption networkDisruption
@@ -142,6 +144,20 @@ public class StatelessAckedIndexingIT extends AbstractStatelessDisruptionTestCas
             startInParallel(nodes.size(), i -> {
                 for (int doc = 0; doc < docsPerIndexer; doc++) {
                     indexDoc(nodes.get(i));
+                }
+            });
+        }
+
+        /**
+         * Each indexer keeps writing until the duration has passed, pausing briefly between writes to bound the number of documents.
+         */
+        void indexFor(TimeValue duration) {
+            logger.info("--> indexing for [{}] through each of {}", duration, nodes);
+            final long deadlineNanos = System.nanoTime() + duration.nanos();
+            startInParallel(nodes.size(), i -> {
+                while (System.nanoTime() < deadlineNanos) {
+                    indexDoc(nodes.get(i));
+                    safeSleep(between(0, 50));
                 }
             });
         }
