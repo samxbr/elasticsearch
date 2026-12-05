@@ -11,9 +11,11 @@ import org.elasticsearch.cluster.coordination.Coordinator;
 import org.elasticsearch.cluster.coordination.FollowersChecker;
 import org.elasticsearch.cluster.coordination.LagDetector;
 import org.elasticsearch.cluster.coordination.LeaderChecker;
+import org.elasticsearch.common.Priority;
 import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.core.TimeValue;
 import org.elasticsearch.test.disruption.BlockMasterServiceOnMaster;
+import org.elasticsearch.test.disruption.BusyMasterServiceDisruption;
 import org.elasticsearch.test.disruption.NetworkDisruption;
 import org.elasticsearch.test.disruption.NetworkDisruption.Bridge;
 import org.elasticsearch.test.disruption.NetworkDisruption.NetworkLinkDisruptionType;
@@ -115,12 +117,13 @@ public abstract class AbstractStatelessDisruptionTestCase extends AbstractStatel
      */
     protected ServiceDisruptionScheme addRandomDisruptionScheme() {
         final String[] nodes = internalCluster().getNodeNames();
-        final ServiceDisruptionScheme scheme = switch (randomIntBetween(0, 4)) {
+        final ServiceDisruptionScheme scheme = switch (randomIntBetween(0, 5)) {
             case 0 -> new NetworkDisruption(TwoPartitions.random(random(), nodes), randomNetworkLinkDisruptionType());
             case 1 -> new NetworkDisruption(Bridge.random(random(), nodes), randomNetworkLinkDisruptionType());
             case 2 -> new NetworkDisruption(isolateNode(randomFrom(nodes)), randomNetworkLinkDisruptionType());
             case 3 -> new SlowClusterStateProcessing(random());
             case 4 -> new BlockMasterServiceOnMaster(random());
+            case 5 -> new BusyMasterServiceDisruption(random(), Priority.HIGH);
             default -> throw new AssertionError("unexpected disruption");
         };
         setDisruptionScheme(scheme);
